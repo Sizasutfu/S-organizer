@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "s-organiser"
+version = "0.1.0"
+description = "Safe, reversible file organizer for Windows"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Siza" }]
+keywords = ["organizer", "file-organizer", "desktop", "downloads", "windows", "customtkinter"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Win32 (MS Windows)",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Desktop Environment :: File Managers",
+    "Topic :: System :: Filesystems",
+    "Topic :: Utilities",
+]
+dependencies = [
+    "customtkinter>=5.2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "build>=1.0",
+    "twine>=5.0",
+    "pytest>=8.0",
+]
+
+[project.scripts]
+s-organiser = "organizer_gui:main"
+s-organiser-cli = "organizer_cli:main"
+
+[project.urls]
+Homepage = "https://github.com/Sizasutfu/S-organiser"
+Repository = "https://github.com/Sizasutfu/S-organiser"
+Issues = "https://github.com/Sizasutfu/S-organiser/issues"
+
+[tool.setuptools]
+py-modules = ["organizer_cli", "organizer_core", "organizer_gui"]
