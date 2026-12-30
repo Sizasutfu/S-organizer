@@ -96,7 +96,7 @@ Symlinks and system junk (`desktop.ini`, `Thumbs.db`, `.DS_Store`) are skipped.
 ## Development
 
 ```bash
-git clone https://github.com/Sizasutfu/s-organiser
+git clone https://github.com/Sizasutfu/s-organizer
 cd s-organiser
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
