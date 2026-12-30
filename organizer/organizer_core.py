@@ -12,6 +12,9 @@ from pathlib import Path
 from typing import Callable
 
 HOME = Path.home()
+
+# Fallback destination when nothing better is available.
+# On Windows/desktop this is also the default destination.
 DEFAULT_ORGANIZED_ROOT = HOME / "Organized"
 
 # App data (config + undo logs) lives in a fixed location so undo keeps
@@ -24,20 +27,57 @@ LOG_DIR = APP_DIR / "logs"
 _LEGACY_APP_DIR = HOME / ".s-organiser"
 
 
-def _is_termux() -> bool:
+# ---------------- Termux helpers ----------------
+
+def is_termux() -> bool:
+    """True when running inside Termux on Android."""
     return (
         "TERMUX_VERSION" in os.environ
         or "com.termux" in os.environ.get("PREFIX", "")
     )
 
 
-def _termux_source_folders() -> list[Path]:
-    """Android shared-storage folders, when running under Termux."""
-    if not _is_termux():
-        return []
+def termux_shared_storage() -> Path | None:
+    """Writable Android shared-storage root, or None if not available.
 
-    shared = Path("/storage/emulated/0")
-    if not shared.exists():
+    Termux exposes it as ``~/storage/shared`` after ``termux-setup-storage``.
+    On some devices the raw mount is ``/storage/emulated/0`` or ``/sdcard``.
+    """
+    if not is_termux():
+        return None
+
+    candidates = (
+        HOME / "storage" / "shared",   # canonical Termux symlink
+        Path("/storage/emulated/0"),
+        Path("/sdcard"),
+    )
+    for candidate in candidates:
+        try:
+            if candidate.exists() and os.access(candidate, os.W_OK):
+                return candidate
+        except OSError:
+            continue
+    return None
+
+
+def default_organized_root() -> Path:
+    """Default destination for the current platform.
+
+    - Termux (with shared storage): <shared>/Organized — visible in the
+      Android file manager.
+    - Termux (without termux-setup-storage): ~/Organized (fallback; warn user).
+    - Desktop (Windows): ~/Organized.
+    """
+    shared = termux_shared_storage()
+    if shared is not None:
+        return shared / "Organized"
+    return DEFAULT_ORGANIZED_ROOT
+
+
+def _termux_source_folders() -> list[Path]:
+    """Android shared-storage folders to scan, when running under Termux."""
+    shared = termux_shared_storage()
+    if shared is None:
         return []
 
     candidates = [
@@ -122,11 +162,15 @@ def _save_config(cfg: dict) -> None:
 
 
 def get_organized_root() -> Path:
-    """Current destination. Default ~/Organized; user-overridable."""
+    """Current destination.
+
+    Priority: explicit user setting in config.json, otherwise the
+    platform default (shared storage on Termux, ~/Organized on desktop).
+    """
     raw = _load_config().get("organized_root")
     if raw:
         return Path(raw).expanduser()
-    return DEFAULT_ORGANIZED_ROOT
+    return default_organized_root()
 
 
 def set_organized_root(path: Path | str) -> None:
@@ -136,7 +180,7 @@ def set_organized_root(path: Path | str) -> None:
 
 
 def reset_organized_root() -> None:
-    """Revert to the default ~/Organized."""
+    """Revert to the platform default."""
     cfg = _load_config()
     cfg.pop("organized_root", None)
     _save_config(cfg)
