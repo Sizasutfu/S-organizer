@@ -15,12 +15,13 @@ Change the destination folder:
     s-organizer-cli --set-destination "D:\\Organized"
     s-organizer-cli --set-destination default
 
-Files are moved into the destination folder (default ~/Organized).
+Files are moved into the destination folder:
+  - Desktop (Windows): ~/Organized
+  - Termux (Android):  <shared storage>/Organized, i.e. /storage/emulated/0/Organized,
+    so files are visible in the Android file manager. Requires termux-setup-storage.
+
 A JSON manifest is saved for each applied run so moves can be reversed.
 The destination and undo logs are shared with the GUI — see ~/.s-organizer/.
-
-On Termux (Android), after `termux-setup-storage`, Android shared folders
-such as /storage/emulated/0/Download are scanned automatically.
 """
 
 from __future__ import annotations
@@ -31,13 +32,15 @@ import sys
 from pathlib import Path
 
 from .organizer_core import (
-    DEFAULT_ORGANIZED_ROOT,
     Plan,
     apply_plan,
     build_plan,
+    default_organized_root,
     get_organized_root,
+    is_termux,
     reset_organized_root,
     set_organized_root,
+    termux_shared_storage,
     undo_latest,
 )
 
@@ -113,6 +116,16 @@ def do_undo() -> None:
     print(f"Skipped/failed: {skipped}")
 
 
+def _termux_hint() -> None:
+    if is_termux() and termux_shared_storage() is None:
+        print(
+            "Hint: run `termux-setup-storage` once so the app can write to "
+            "Android shared storage. Without it, the destination falls back "
+            f"to {default_organized_root()} (not visible in the file manager).",
+            file=sys.stderr,
+        )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="S-organizer — safely organize files from Desktop and Downloads."
@@ -141,7 +154,7 @@ def main() -> None:
         metavar="PATH",
         help=(
             "Set the destination folder (use 'default' to revert to "
-            f"{DEFAULT_ORGANIZED_ROOT})."
+            "the platform default)."
         ),
     )
     parser.add_argument(
@@ -151,6 +164,8 @@ def main() -> None:
     )
 
     args = parser.parse_args()
+
+    _termux_hint()
 
     if args.show_destination:
         print(get_organized_root())
