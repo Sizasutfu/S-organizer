@@ -156,4 +156,4 @@ python -m organizer.launcher           # s-organizer entry point
 
 ## License
 
-MIT
+MIT — see [LICENSE](https://github.com/Sizasutfu/s_py_editor/blob/main/LICENSE) for details.
