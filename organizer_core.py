@@ -1,4 +1,4 @@
-"""organizer_core.py — pure logic for the file organizer."""
+"""organizer_core.py — pure logic for S-organiser."""
 from __future__ import annotations
 
 import json
@@ -11,8 +11,13 @@ from pathlib import Path
 from typing import Callable
 
 HOME = Path.home()
-ORGANIZED_ROOT = HOME / "Organized"
-LOG_DIR = ORGANIZED_ROOT / ".organizer_logs"
+DEFAULT_ORGANIZED_ROOT = HOME / "Organized"
+
+# App data (config + undo logs) lives in a fixed location so undo keeps
+# working even after the user changes their destination folder.
+APP_DIR = HOME / ".s-organiser"
+CONFIG_PATH = APP_DIR / "config.json"
+LOG_DIR = APP_DIR / "logs"
 
 SOURCE_FOLDERS = [
     p for p in (
@@ -54,6 +59,46 @@ SYSTEM_JUNK = {".ds_store", "desktop.ini", "thumbs.db", ".localized"}
 UNKNOWN_CATEGORY = "Review"
 
 
+# ---------------- configuration ----------------
+
+def _load_config() -> dict:
+    try:
+        return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _save_config(cfg: dict) -> None:
+    try:
+        APP_DIR.mkdir(parents=True, exist_ok=True)
+        CONFIG_PATH.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def get_organized_root() -> Path:
+    """Current destination. Default ~/Organized; user-overridable."""
+    raw = _load_config().get("organized_root")
+    if raw:
+        return Path(raw).expanduser()
+    return DEFAULT_ORGANIZED_ROOT
+
+
+def set_organized_root(path: Path | str) -> None:
+    cfg = _load_config()
+    cfg["organized_root"] = str(Path(path).expanduser())
+    _save_config(cfg)
+
+
+def reset_organized_root() -> None:
+    """Revert to the default ~/Organized."""
+    cfg = _load_config()
+    cfg.pop("organized_root", None)
+    _save_config(cfg)
+
+
+# ---------------- dataclasses ----------------
+
 @dataclass(frozen=True)
 class Move:
     source: Path
@@ -73,6 +118,8 @@ class ApplyResult:
     failed: list[tuple[Path, str]] = field(default_factory=list)
     manifest_path: Path | None = None
 
+
+# ---------------- classification ----------------
 
 def is_sensitive(p: Path) -> bool:
     name = p.name.lower()
@@ -128,6 +175,7 @@ def build_plan() -> Plan:
     files, errors = find_files()
     plan.skipped.extend(errors)
 
+    root = get_organized_root()
     reserved: set[Path] = set()
     for f in files:
         if is_junk(f):
@@ -136,11 +184,13 @@ def build_plan() -> Plan:
             plan.skipped.append((f, "Possible sensitive file"))
             continue
         cat = get_category(f)
-        dest = unique_destination(ORGANIZED_ROOT / cat / f.name, reserved)
+        dest = unique_destination(root / cat / f.name, reserved)
         reserved.add(dest)
         plan.moves.append(Move(f, dest, cat))
     return plan
 
+
+# ---------------- apply / undo ----------------
 
 def _move_with_retry(src: Path, dst: Path, attempts: int = 3, delay: float = 0.4):
     for i in range(attempts):
@@ -159,6 +209,7 @@ def _save_manifest(moves: list[Move]) -> Path:
     path = LOG_DIR / f"run_{ts}.json"
     payload = {
         "created_at": datetime.now().isoformat(timespec="seconds"),
+        "organized_root": str(get_organized_root()),
         "moves": [
             {"source": str(m.source), "destination": str(m.destination)}
             for m in moves
@@ -199,8 +250,25 @@ def apply_plan(
     return result
 
 
+def _migrate_legacy_logs() -> None:
+    """One-time copy from the old ~/Organized/.organizer_logs location."""
+    legacy = DEFAULT_ORGANIZED_ROOT / ".organizer_logs"
+    if not legacy.exists():
+        return
+    if LOG_DIR.exists() and any(LOG_DIR.glob("run_*.json")):
+        return
+    try:
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        for f in legacy.glob("run_*.json"):
+            shutil.copy2(f, LOG_DIR / f.name)
+    except OSError:
+        pass
+
+
 def undo_latest() -> tuple[int, int, Path | None]:
     """Return (restored, skipped, manifest_used)."""
+    _migrate_legacy_logs()
+
     if not LOG_DIR.exists():
         return 0, 0, None
     manifests = sorted(LOG_DIR.glob("run_*.json"), reverse=True)

@@ -1,14 +1,16 @@
-"""organizer_gui.py — CustomTkinter UI for the file organizer."""
+"""organizer_gui.py — S-organiser UI."""
 from __future__ import annotations
 
 import threading
 from collections import defaultdict
-from tkinter import messagebox
+from pathlib import Path
+from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
 
 from organizer_core import (
-    ORGANIZED_ROOT, SOURCE_FOLDERS,
+    SOURCE_FOLDERS,
+    get_organized_root, set_organized_root,
     Move, Plan, build_plan, apply_plan, undo_latest,
 )
 
@@ -16,7 +18,7 @@ from organizer_core import (
 class OrganizerApp(ctk.CTk):
     def __init__(self):
         super().__init__()
-        self.title("PC File Organizer")
+        self.title("S-organiser")
         self.geometry("1100x720")
         self.minsize(900, 600)
         ctk.set_appearance_mode("dark")
@@ -24,10 +26,13 @@ class OrganizerApp(ctk.CTk):
 
         self.current_plan: Plan | None = None
         self.check_vars: dict[Move, ctk.BooleanVar] = {}
+        self.category_vars: dict[str, ctk.BooleanVar] = {}
         self.busy = False
+        self.has_scanned = False
 
         self._build_ui()
-        self.after(150, self.refresh_preview)
+        self._render_preview()
+        self._render_skipped()
 
     # ------------------------------------------------------------- build
     def _build_ui(self):
@@ -35,14 +40,22 @@ class OrganizerApp(ctk.CTk):
         header.pack(fill="x", padx=16, pady=(16, 4))
 
         ctk.CTkLabel(
-            header, text="PC File Organizer",
+            header, text="S-organiser",
             font=ctk.CTkFont(size=22, weight="bold"),
         ).pack(side="left")
 
-        ctk.CTkLabel(
-            header, text=f"→ {ORGANIZED_ROOT}",
+        self.root_label = ctk.CTkLabel(
+            header, text=f"→ {get_organized_root()}",
             text_color="gray60",
-        ).pack(side="left", padx=16)
+        )
+        self.root_label.pack(side="left", padx=(16, 4))
+
+        self.folder_btn = ctk.CTkButton(
+            header, text="Change…", width=70, height=24,
+            command=self.on_change_folder,
+            fg_color="gray30", hover_color="gray40",
+        )
+        self.folder_btn.pack(side="left", padx=(0, 16))
 
         ctk.CTkLabel(
             header,
@@ -76,8 +89,8 @@ class OrganizerApp(ctk.CTk):
         bar = ctk.CTkFrame(self)
         bar.pack(fill="x", padx=16, pady=(0, 16))
 
-        self.refresh_btn = self._btn(bar, "Refresh", 100, self.refresh_preview,
-                                     fg_color="gray30", hover_color="gray40")
+        self.scan_btn = self._btn(bar, "Scan", 100, self.on_scan,
+                                  fg_color="gray30", hover_color="gray40")
         self.select_all_btn = self._btn(bar, "All", 60,
                                         lambda: self._select_all(True),
                                         fg_color="gray30", hover_color="gray40")
@@ -115,11 +128,30 @@ class OrganizerApp(ctk.CTk):
         val.pack(anchor="w", padx=12, pady=(0, 6))
         return val
 
-    # ----------------------------------------------------------- preview
-    def refresh_preview(self):
+    # ----------------------------------------------------- folder change
+    def on_change_folder(self):
+        """Let the user pick a new destination folder."""
+        if self.busy:
+            return
+        chosen = filedialog.askdirectory(
+            parent=self,
+            initialdir=str(get_organized_root()),
+            title="Choose destination folder for organized files",
+        )
+        if not chosen:
+            return
+        set_organized_root(chosen)
+        self.root_label.configure(text=f"→ {get_organized_root()}")
+        self._log(f"Destination changed to: {get_organized_root()}")
+        if self.has_scanned:
+            self.on_scan()
+
+    # ----------------------------------------------------------- scanning
+    def on_scan(self):
         if self.busy:
             return
         self._set_busy(True)
+        self.progress.set(0)
         self._log("Scanning…")
 
         def worker():
@@ -130,9 +162,11 @@ class OrganizerApp(ctk.CTk):
 
     def _on_plan_ready(self, plan: Plan):
         self.current_plan = plan
+        self.has_scanned = True
         self._render_preview()
         self._render_skipped()
         self._set_busy(False)
+        self.progress.set(1)
         self.to_move_stat.configure(text=str(len(plan.moves)))
         self.skipped_stat.configure(text=str(len(plan.skipped)))
         self._update_selected_count()
@@ -142,6 +176,16 @@ class OrganizerApp(ctk.CTk):
         for w in self.preview_scroll.winfo_children():
             w.destroy()
         self.check_vars.clear()
+        self.category_vars.clear()
+
+        if not self.has_scanned:
+            ctk.CTkLabel(
+                self.preview_scroll,
+                text="Click “Scan” to look for files on Desktop and Downloads.",
+                text_color="gray60",
+                font=ctk.CTkFont(size=14),
+            ).pack(pady=60)
+            return
 
         if not self.current_plan or not self.current_plan.moves:
             ctk.CTkLabel(self.preview_scroll, text="Nothing to organize.",
@@ -155,6 +199,16 @@ class OrganizerApp(ctk.CTk):
         for category in sorted(groups):
             header = ctk.CTkFrame(self.preview_scroll, fg_color=("gray85", "gray20"))
             header.pack(fill="x", padx=8, pady=(10, 2))
+
+            cat_var = ctk.BooleanVar(value=True)
+            self.category_vars[category] = cat_var
+
+            ctk.CTkCheckBox(
+                header, text="", variable=cat_var,
+                width=22, checkbox_width=18, checkbox_height=18,
+                command=lambda c=category: self._toggle_category(c),
+            ).pack(side="left", padx=(8, 0), pady=4)
+
             ctk.CTkLabel(header, text=category,
                          font=ctk.CTkFont(size=13, weight="bold")).pack(
                 side="left", padx=8, pady=4)
@@ -181,6 +235,11 @@ class OrganizerApp(ctk.CTk):
     def _render_skipped(self):
         for w in self.skipped_scroll.winfo_children():
             w.destroy()
+        if not self.has_scanned:
+            ctk.CTkLabel(self.skipped_scroll,
+                         text="Click “Scan” first.",
+                         text_color="gray60").pack(pady=40)
+            return
         if not self.current_plan or not self.current_plan.skipped:
             ctk.CTkLabel(self.skipped_scroll, text="Nothing skipped.",
                          text_color="gray60").pack(pady=40)
@@ -199,9 +258,27 @@ class OrganizerApp(ctk.CTk):
     def _select_all(self, value: bool):
         for var in self.check_vars.values():
             var.set(value)
+        for var in self.category_vars.values():
+            var.set(value)
         self._update_selected_count()
 
+    def _toggle_category(self, category: str):
+        value = self.category_vars[category].get()
+        for move, var in self.check_vars.items():
+            if move.category == category:
+                var.set(value)
+        self._update_selected_count()
+
+    def _sync_category_vars(self):
+        by_category: dict[str, list[bool]] = defaultdict(list)
+        for move, var in self.check_vars.items():
+            by_category[move.category].append(var.get())
+        for category, values in by_category.items():
+            if category in self.category_vars:
+                self.category_vars[category].set(bool(values) and all(values))
+
     def _update_selected_count(self):
+        self._sync_category_vars()
         self.selected_stat.configure(
             text=str(sum(1 for v in self.check_vars.values() if v.get())))
 
@@ -210,7 +287,10 @@ class OrganizerApp(ctk.CTk):
 
     # ----------------------------------------------------------- actions
     def on_apply(self):
-        if self.busy or not self.current_plan:
+        if self.busy:
+            return
+        if not self.has_scanned or not self.current_plan:
+            messagebox.showinfo("Nothing to apply", "Click Scan first.")
             return
         moves = self._selected_moves()
         if not moves:
@@ -218,7 +298,7 @@ class OrganizerApp(ctk.CTk):
             return
         if not messagebox.askyesno(
             "Confirm move",
-            f"Move {len(moves)} file(s) into {ORGANIZED_ROOT}?\n\n"
+            f"Move {len(moves)} file(s) into {get_organized_root()}?\n\n"
             "You can undo this from the Undo button.",
         ):
             return
@@ -252,7 +332,7 @@ class OrganizerApp(ctk.CTk):
         if result.manifest_path:
             self._log(f"Undo log: {result.manifest_path.name}")
         self._set_busy(False)
-        self.refresh_preview()
+        self.on_scan()
 
     def on_undo(self):
         if self.busy:
@@ -275,14 +355,14 @@ class OrganizerApp(ctk.CTk):
         if manifest:
             self._log(f"Log: {manifest.name}")
         self._set_busy(False)
-        self.refresh_preview()
+        self.on_scan()
 
     # ----------------------------------------------------------- helpers
     def _set_busy(self, busy: bool):
         self.busy = busy
         state = "disabled" if busy else "normal"
-        for b in (self.refresh_btn, self.apply_btn, self.undo_btn,
-                  self.select_all_btn, self.select_none_btn):
+        for b in (self.scan_btn, self.apply_btn, self.undo_btn,
+                  self.select_all_btn, self.select_none_btn, self.folder_btn):
             b.configure(state=state)
 
     def _log(self, msg: str):
