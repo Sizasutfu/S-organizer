@@ -1,11 +1,11 @@
-# S-organiser
+# S-organizer
 
-A safe, reversible file organizer for Windows. Scans your Desktop and
-Downloads, classifies files into categories (Pictures, Documents, Music,
-Development, …), and moves them into a single destination folder — with
-one-click undo.
+A safe, reversible file organizer for **Windows** and **Termux (Android)**.
+Scans your Desktop, Downloads, and (on Termux) Android shared folders,
+classifies files into categories (Pictures, Documents, Music, Development, …),
+and moves them into a single destination folder — with one-click undo.
 
-![status](https://img.shields.io/badge/platform-Windows-blue)
+![status](https://img.shields.io/badge/platform-Windows%20%7C%20Termux-blue)
 ![python](https://img.shields.io/badge/python-3.10%2B-blue)
 
 ## Features
@@ -23,90 +23,135 @@ one-click undo.
 - **Manual scan** — no background watcher; you trigger scans when you want.
 - **Per-folder select-all** — tick a category header to toggle every file in it.
 - **No overwrites** — name clashes get ` (1)`, ` (2)`, … suffixes.
+- **GUI on desktop, CLI everywhere** — Termux and headless environments get
+  the full CLI; Windows gets the desktop UI too.
 
 ## Installation
 
+### Desktop (Windows) with GUI
+
 ```bash
-pip install s-organiser
+pip install "s-organizer-tool[gui]"
 ```
 
-Requires Python 3.10+ and `tkinter` (bundled with the official Windows
-Python installer).
+### Termux (Android) / CLI only
+
+```bash
+pip install s-organizer-tool
+```
+
+Requires Python 3.10+. The GUI extra additionally needs `tkinter` (bundled
+with the official Windows Python installer).
 
 ## Usage
 
-### Desktop app
+### Desktop GUI
 
 ```bash
-s-organiser
+s-organizer
+s-organizer --gui      # same thing, explicit flag
 ```
 
-Or, from a checkout:
+If the GUI is unavailable (Termux, headless Linux, missing `customtkinter`),
+`s-organizer` prints a friendly message pointing you at `s-organizer-cli`
+instead of crashing.
+
+### Command line (works everywhere)
 
 ```bash
-python -m organizer_gui
+s-organizer-cli                 # preview only
+s-organizer-cli --cli           # same, explicit flag
+s-organizer-cli --apply         # move files
+s-organizer-cli --undo          # reverse the last applied run
+s-organizer-cli --show-destination
+s-organizer-cli --set-destination "D:\Organized"
+s-organizer-cli --set-destination default
 ```
 
-1. Click **Scan** — the Preview tab lists every file that will be moved,
-   grouped by category.
-2. Untick anything you'd rather leave where it is (or use a category header
-   checkbox to toggle a whole folder).
-3. Click **Apply selected** and confirm.
-4. Changed your mind? Click **Undo last run**.
+### Termux (Android)
 
-The destination defaults to `~/Organized`. Click **Change…** in the header
-to pick a different folder — the choice is saved to
-`~/.s-organiser/config.json` and remembered on the next launch.
-
-### Command line
+Termux has no display server by default, so use the CLI:
 
 ```bash
-s-organiser-cli          # preview only
-s-organiser-cli --apply  # move files
-s-organiser-cli --undo   # reverse the last applied run
+pkg install python
+pip install s-organizer-tool
+
+termux-setup-storage        # one-time: grants access to shared storage
+
+s-organizer-cli             # preview
+s-organizer-cli --apply     # move
+s-organizer-cli --undo      # reverse
 ```
+
+After `termux-setup-storage`, the following Android folders are scanned
+automatically (when they exist):
+
+- `/storage/emulated/0/Download`
+- `/storage/emulated/0/Documents`
+- `/storage/emulated/0/DCIM/Camera`
+- `/storage/emulated/0/Pictures`
+- `/storage/emulated/0/Movies`
+- `/storage/emulated/0/Music`
+
+On Termux, `s-organizer --gui` will not launch a window — it prints a
+message telling you to use `s-organizer-cli`. (Installing `python-tkinter`
+and an X11 environment is possible but not required.)
 
 ## Where your data lives
 
 | Path | What |
 |------|------|
-| `~/.s-organiser/config.json` | Destination folder setting |
-| `~/.s-organiser/logs/run_*.json` | Undo manifests |
+| `~/.s-organizer/config.json` | Destination folder setting |
+| `~/.s-organizer/logs/run_*.json` | Undo manifests |
 | `~/Organized/` (default) | Organized files, by category |
 
-Deleting `~/.s-organiser/` resets everything (config + undo history).
+Deleting `~/.s-organizer/` resets everything (config + undo history).
 
 ## What gets scanned
 
+Desktop / Windows:
+
 - `~/Desktop` and `~/OneDrive/Desktop`
 - `~/Downloads` and `~/OneDrive/Downloads`
+
+Termux / Android (when present, after `termux-setup-storage`):
+
+- `/storage/emulated/0/Download`, `Documents`, `DCIM/Camera`,
+  `Pictures`, `Movies`, `Music`
 
 Symlinks and system junk (`desktop.ini`, `Thumbs.db`, `.DS_Store`) are skipped.
 
 ## Safety
 
-- Nothing is moved until you click **Apply** and confirm.
+- Nothing is moved until you click **Apply** (or run with `--apply` and
+  type `YES`).
 - Files whose names match sensitive patterns
   (`*.env`, `credentials.json`, `id_rsa`, `*password*`, `*secret*`,
   `*recovery-code*`, `firebase-adminsdk*`, …) are left untouched and shown
-  in the **Skipped** tab.
+  in the **Skipped** tab / output.
 - Existing files at the destination are never overwritten.
 - Undo refuses to clobber files that already exist at the original path.
 
 ## Development
 
 ```bash
-git clone https://github.com/Sizasutfu/s-organizer
-cd s-organiser
+git clone https://github.com/Sizasutfu/S-organizer
+cd S-organizer
 python -m venv .venv
+# Windows:
 .\.venv\Scripts\Activate.ps1
-pip install -e ".[dev]"
+# macOS / Linux / Termux:
+source .venv/bin/activate
+
+pip install -e ".[gui,dev]"
 ```
 
-Run the GUI from source:
+Run from source:
 
 ```bash
-python organizer_gui.py
+python -m organizer.organizer_gui      # desktop GUI
+python -m organizer.organizer_cli      # CLI
+python -m organizer.launcher           # s-organizer entry point
 ```
 
 ## License

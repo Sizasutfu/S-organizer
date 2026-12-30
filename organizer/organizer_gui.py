@@ -1,6 +1,7 @@
-"""organizer_gui.py — S-organiser UI."""
+"""organizer_gui.py — S-organizer UI."""
 from __future__ import annotations
 
+import sys
 import threading
 from collections import defaultdict
 from pathlib import Path
@@ -8,7 +9,8 @@ from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
 
-from organizer_core import (
+from . import __version__
+from .organizer_core import (
     SOURCE_FOLDERS,
     get_organized_root, set_organized_root,
     Move, Plan, build_plan, apply_plan, undo_latest,
@@ -18,7 +20,7 @@ from organizer_core import (
 class OrganizerApp(ctk.CTk):
     def __init__(self):
         super().__init__()
-        self.title("S-organiser")
+        self.title(f"S-organizer {__version__}")
         self.geometry("1100x720")
         self.minsize(900, 600)
         ctk.set_appearance_mode("dark")
@@ -40,7 +42,7 @@ class OrganizerApp(ctk.CTk):
         header.pack(fill="x", padx=16, pady=(16, 4))
 
         ctk.CTkLabel(
-            header, text="S-organiser",
+            header, text="S-organizer",
             font=ctk.CTkFont(size=22, weight="bold"),
         ).pack(side="left")
 
@@ -373,6 +375,9 @@ class OrganizerApp(ctk.CTk):
 
 
 def main():
+    # Accept an optional --gui flag so `s-organizer --gui` behaves the
+    # same as plain `s-organizer`. Strip it before Tk sees sys.argv.
+    sys.argv = [a for a in sys.argv if a != "--gui"]
     OrganizerApp().mainloop()
 
 

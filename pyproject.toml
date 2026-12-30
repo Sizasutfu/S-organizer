@@ -4,19 +4,22 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "s-organizer-tool"
-version = "0.1.3"
-description = "Safe, reversible file organizer for Windows"
+dynamic = ["version"]
+description = "Safe, reversible file organizer for Windows and Termux"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "Siza" }]
-keywords = ["organizer", "file-organizer", "desktop", "downloads", "windows", "customtkinter"]
+keywords = ["organizer", "file-organizer", "desktop", "downloads", "windows", "termux", "android", "customtkinter"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Win32 (MS Windows)",
+    "Environment :: Console",
     "Intended Audience :: End Users/Desktop",
     "License :: OSI Approved :: MIT License",
     "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: Android",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
@@ -26,11 +29,12 @@ classifiers = [
     "Topic :: System :: Filesystems",
     "Topic :: Utilities",
 ]
-dependencies = [
-    "customtkinter>=5.2.0",
-]
+# No hard dependencies: CLI works standalone (Termux, headless, servers).
+# Install the GUI extra on a desktop: pip install "s-organizer-tool[gui]"
+dependencies = []
 
 [project.optional-dependencies]
+gui = ["customtkinter>=5.2.0"]
 dev = [
     "build>=1.0",
     "twine>=5.0",
@@ -38,13 +42,17 @@ dev = [
 ]
 
 [project.scripts]
-s-organiser = "organizer_gui:main"
-s-organiser-cli = "organizer_cli:main"
+s-organizer = "organizer.launcher:main"
+s-organizer-cli = "organizer.organizer_cli:main"
 
 [project.urls]
 Homepage = "https://github.com/Sizasutfu/S-organizer"
 Repository = "https://github.com/Sizasutfu/S-organizer"
 Issues = "https://github.com/Sizasutfu/S-organizer/issues"
 
-[tool.setuptools]
-py-modules = ["organizer_cli", "organizer_core", "organizer_gui"]
+[tool.setuptools.packages.find]
+include = ["organizer*"]
+exclude = ["build*", "dist*", "*.egg-info*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "organizer.__version__" }

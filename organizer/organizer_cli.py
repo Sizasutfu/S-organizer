@@ -1,30 +1,36 @@
 """
-S-organiser CLI
+S-organizer CLI
 ---------------
 Preview:
-    python organizer_cli.py
+    s-organizer-cli
+    s-organizer-cli --cli
 
 Move files:
-    python organizer_cli.py --apply
+    s-organizer-cli --apply
 
 Undo the most recent successful run:
-    python organizer_cli.py --undo
+    s-organizer-cli --undo
 
 Change the destination folder:
-    python organizer_cli.py --set-destination "D:\\Organized"
-    python organizer_cli.py --set-destination default
+    s-organizer-cli --set-destination "D:\\Organized"
+    s-organizer-cli --set-destination default
 
 Files are moved into the destination folder (default ~/Organized).
 A JSON manifest is saved for each applied run so moves can be reversed.
-The destination and undo logs are shared with the GUI — see ~/.s-organiser/.
+The destination and undo logs are shared with the GUI — see ~/.s-organizer/.
+
+On Termux (Android), after `termux-setup-storage`, Android shared folders
+such as /storage/emulated/0/Download are scanned automatically.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
+import sys
 from pathlib import Path
 
-from organizer_core import (
+from .organizer_core import (
     DEFAULT_ORGANIZED_ROOT,
     Plan,
     apply_plan,
@@ -36,9 +42,25 @@ from organizer_core import (
 )
 
 
+def _use_color() -> bool:
+    """ANSI colors only when writing to a terminal (Termux-friendly)."""
+    return sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+
+
+def _c(text: str, code: str) -> str:
+    if not _use_color():
+        return text
+    return f"\033[{code}m{text}\033[0m"
+
+
+GREEN = "32"
+RED = "31"
+CYAN = "36"
+
+
 def show_plan(plan: Plan) -> None:
     root = get_organized_root()
-    print("\n========== S-ORGANISER ==========")
+    print("\n========== S-ORGANIZER ==========")
     print(f"Destination: {root}")
     print(f"Files ready to organize: {len(plan.moves)}")
     print(f"Sensitive/other files left untouched: {len(plan.skipped)}")
@@ -48,7 +70,7 @@ def show_plan(plan: Plan) -> None:
     else:
         print("\n--- Planned moves ---")
         for m in plan.moves:
-            print(f"[{m.category}] {m.source.name}")
+            print(_c(f"[{m.category}]", CYAN), m.source.name)
 
     if plan.skipped:
         print("\n--- Left untouched for safety ---")
@@ -61,9 +83,11 @@ def show_plan(plan: Plan) -> None:
 def do_apply(plan: Plan) -> None:
     def progress(done: int, total: int, move, ok: bool, msg: str) -> None:
         if ok:
-            print(f"[MOVED] {move.source.name} -> {move.destination.parent}")
+            print(_c("[MOVED]", GREEN),
+                  f"{move.source.name} -> {move.destination.parent}")
         else:
-            print(f"[FAILED] {move.source.name}: {msg}")
+            print(_c("[FAILED]", RED),
+                  f"{move.source.name}: {msg}")
 
     result = apply_plan(plan, on_progress=progress)
 
@@ -73,7 +97,7 @@ def do_apply(plan: Plan) -> None:
 
     if result.manifest_path:
         print(f"Undo log saved: {result.manifest_path}")
-        print("To reverse this run, execute: python organizer_cli.py --undo")
+        print("To reverse this run, execute: s-organizer-cli --undo")
 
 
 def do_undo() -> None:
@@ -91,8 +115,16 @@ def do_undo() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="S-organiser — safely organize files from Desktop and Downloads."
+        description="S-organizer — safely organize files from Desktop and Downloads."
     )
+
+    # No-op flag: `s-organizer-cli --cli` behaves exactly like `s-organizer-cli`.
+    parser.add_argument(
+        "--cli",
+        action="store_true",
+        help="Run in CLI mode (this is the default).",
+    )
+
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--apply",
@@ -157,7 +189,7 @@ def main() -> None:
     else:
         show_plan(plan)
         print("\nTo move these files, run:")
-        print("python organizer_cli.py --apply")
+        print("s-organizer-cli --apply")
 
 
 if __name__ == "__main__":

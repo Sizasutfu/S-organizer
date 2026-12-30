@@ -1,7 +1,8 @@
-"""organizer_core.py — pure logic for S-organiser."""
+"""organizer_core.py — pure logic for S-organizer."""
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import time
 from collections import defaultdict
@@ -15,14 +16,49 @@ DEFAULT_ORGANIZED_ROOT = HOME / "Organized"
 
 # App data (config + undo logs) lives in a fixed location so undo keeps
 # working even after the user changes their destination folder.
-APP_DIR = HOME / ".s-organiser"
+APP_DIR = HOME / ".s-organizer"
 CONFIG_PATH = APP_DIR / "config.json"
 LOG_DIR = APP_DIR / "logs"
 
+# Pre-rename location (British spelling) — migrated once on first run.
+_LEGACY_APP_DIR = HOME / ".s-organiser"
+
+
+def _is_termux() -> bool:
+    return (
+        "TERMUX_VERSION" in os.environ
+        or "com.termux" in os.environ.get("PREFIX", "")
+    )
+
+
+def _termux_source_folders() -> list[Path]:
+    """Android shared-storage folders, when running under Termux."""
+    if not _is_termux():
+        return []
+
+    shared = Path("/storage/emulated/0")
+    if not shared.exists():
+        return []
+
+    candidates = [
+        shared / "Download",
+        shared / "Downloads",
+        shared / "Documents",
+        shared / "DCIM" / "Camera",
+        shared / "Pictures",
+        shared / "Movies",
+        shared / "Music",
+    ]
+    return [p for p in candidates if p.exists()]
+
+
 SOURCE_FOLDERS = [
     p for p in (
-        HOME / "Desktop", HOME / "OneDrive" / "Desktop",
-        HOME / "Downloads", HOME / "OneDrive" / "Downloads",
+        HOME / "Desktop",
+        HOME / "OneDrive" / "Desktop",
+        HOME / "Downloads",
+        HOME / "OneDrive" / "Downloads",
+        *_termux_source_folders(),
     ) if p.exists()
 ]
 
@@ -60,6 +96,15 @@ UNKNOWN_CATEGORY = "Review"
 
 
 # ---------------- configuration ----------------
+
+def _migrate_legacy_app_data() -> None:
+    """One-time move from ~/.s-organiser to ~/.s-organizer."""
+    if _LEGACY_APP_DIR.exists() and not APP_DIR.exists():
+        try:
+            shutil.move(str(_LEGACY_APP_DIR), str(APP_DIR))
+        except OSError:
+            pass
+
 
 def _load_config() -> dict:
     try:
@@ -299,3 +344,7 @@ def undo_latest() -> tuple[int, int, Path | None]:
     if restored and restored + skipped == len(moves):
         manifest_path.rename(manifest_path.with_name(manifest_path.stem + ".undone.json"))
     return restored, skipped, manifest_path
+
+
+# Migrate old config/log dir as soon as the module is imported.
+_migrate_legacy_app_data()
